@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rca-framework
+  namespace: default
+  labels:
+    app: rca-framework
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rca-framework
+  template:
+    metadata:
+      labels:
+        app: rca-framework
+    spec:
+      serviceAccountName: rca-framework
+      containers:
+        - name: rca-framework
+          image: rca-framework:latest   # build with: docker build -t rca-framework .
+          imagePullPolicy: IfNotPresent
+          env:
+            # OpenRouter LLM
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rca-secrets
+                  key: openrouter-api-key
+            - name: LLM_MODEL
+              value: "anthropic/claude-3.5-sonnet"
+            - name: LLM_BASE_URL
+              value: "https://openrouter.ai/api/v1"
+
+            # Neo4j
+            - name: NEO4J_URI
+              value: "bolt://neo4j-service:7687"
+            - name: NEO4J_USER
+              value: "neo4j"
+            - name: NEO4J_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rca-secrets
+                  key: neo4j-password
+
+            # Prometheus
+            - name: PROMETHEUS_URL
+              value: "http://prometheus-service:9090"
+
+            # K8s namespaces to watch (comma-separated)
+            - name: K8S_WATCH_NAMESPACES
+              value: "default,production"
+
+            # OTel collector (DaemonSet on same node)
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://$(NODE_IP):4317"
+
+            # RCA settings
+            - name: POLL_INTERVAL_SECONDS
+              value: "15"
+            - name: ANOMALY_ZSCORE_THRESHOLD
+              value: "2.5"
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+
+---
+# Secret template — populate with real values before applying
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rca-secrets
+  namespace: default
+type: Opaque
+stringData:
+  openrouter-api-key: "sk-or-REPLACE_ME"
+  neo4j-password: "password"

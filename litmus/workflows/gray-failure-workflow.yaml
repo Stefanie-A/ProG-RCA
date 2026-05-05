@@ -1,0 +1,142 @@
+---
+# Litmus ChaosWorkflow — runs all gray failure experiments in sequence
+# with stabilization windows between each so the RCA framework can
+# detect, analyze, and reset before the next injection.
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  name: gray-failure-research-workflow
+  namespace: litmus
+spec:
+  entrypoint: gray-failure-pipeline
+  serviceAccountName: argo-chaos
+  podGC:
+    strategy: OnWorkflowCompletion
+
+  templates:
+    - name: gray-failure-pipeline
+      steps:
+        # Step 1: baseline — 2 minutes of clean metrics
+        - - name: baseline-window
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "120"
+                - name: label
+                  value: "baseline"
+
+        # Step 2: network latency on payment-service
+        - - name: inject-network-latency
+            template: run-chaos
+            arguments:
+              parameters:
+                - name: engine
+                  value: network-latency-engine
+
+        # Step 3: stabilize between experiments
+        - - name: stabilize-1
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "90"
+                - name: label
+                  value: "post-network-latency"
+
+        # Step 4: CPU stress on checkout-service
+        - - name: inject-cpu-stress
+            template: run-chaos
+            arguments:
+              parameters:
+                - name: engine
+                  value: cpu-stress-engine
+
+        - - name: stabilize-2
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "90"
+                - name: label
+                  value: "post-cpu-stress"
+
+        # Step 5: memory pressure on recommendation-service
+        - - name: inject-memory-stress
+            template: run-chaos
+            arguments:
+              parameters:
+                - name: engine
+                  value: memory-stress-engine
+
+        - - name: stabilize-3
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "90"
+                - name: label
+                  value: "post-memory-stress"
+
+        # Step 6: HTTP latency on cart-service
+        - - name: inject-http-latency
+            template: run-chaos
+            arguments:
+              parameters:
+                - name: engine
+                  value: http-latency-engine
+
+        - - name: stabilize-4
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "90"
+                - name: label
+                  value: "post-http-latency"
+
+        # Step 7: hard failure baseline (pod delete)
+        - - name: inject-pod-delete
+            template: run-chaos
+            arguments:
+              parameters:
+                - name: engine
+                  value: pod-delete-engine
+
+        - - name: final-stabilize
+            template: stabilize
+            arguments:
+              parameters:
+                - name: duration
+                  value: "120"
+                - name: label
+                  value: "final-baseline"
+
+    # Template: apply a ChaosEngine and wait for completion
+    - name: run-chaos
+      inputs:
+        parameters:
+          - name: engine
+      resource:
+        action: apply
+        manifest: |
+          apiVersion: litmuschaos.io/v1alpha1
+          kind: ChaosEngine
+          metadata:
+            name: "{{inputs.parameters.engine}}"
+            namespace: litmus
+
+    # Template: sleep for stabilization window
+    - name: stabilize
+      inputs:
+        parameters:
+          - name: duration
+          - name: label
+      container:
+        image: alpine:3.18
+        command: [sh, -c]
+        args:
+          - |
+            echo "=== Stabilization window: {{inputs.parameters.label}} ({{inputs.parameters.duration}}s) ==="
+            sleep {{inputs.parameters.duration}}
+            echo "=== Window complete ==="

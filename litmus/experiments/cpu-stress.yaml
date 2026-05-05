@@ -1,0 +1,45 @@
+---
+# CPU stress on checkoutservice — simulates resource contention gray failure
+# Target: Online Boutique checkoutservice (app=checkoutservice)
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: cpu-stress-engine
+  namespace: litmus
+spec:
+  appinfo:
+    appns: default
+    applabel: "app=checkoutservice"
+    appkind: deployment
+  chaosServiceAccount: litmus-admin
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+    - name: pod-cpu-hog
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "120"
+            - name: CPU_CORES
+              value: "1"
+            - name: CPU_LOAD
+              value: "80"
+            - name: RAMP_TIME
+              value: "10"
+        probe:
+          - name: checkout-running
+            type: k8sProbe
+            k8sProbe/inputs:
+              group: ""
+              version: v1
+              resource: pods
+              namespace: default
+              labelSelector: "app=checkoutservice"
+              fieldSelector: "status.phase=Running"
+              operation: present
+            mode: Continuous
+            runProperties:
+              probeTimeout: 5
+              interval: 15
+              retry: 3

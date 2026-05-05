@@ -1,0 +1,46 @@
+---
+# Network latency on payment-service — primary gray failure experiment
+# Target: Online Boutique paymentservice (app=paymentservice)
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: network-latency-engine
+  namespace: litmus
+spec:
+  appinfo:
+    appns: default
+    applabel: "app=paymentservice"
+    appkind: deployment
+  chaosServiceAccount: litmus-admin
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+    - name: pod-network-latency
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "120"
+            - name: NETWORK_LATENCY
+              value: "2000"      # 2s — enough for z-score spike, service still alive
+            - name: JITTER
+              value: "500"
+            - name: RAMP_TIME
+              value: "10"
+        probe:
+          # Confirm paymentservice is still responding (gray, not dead)
+          - name: payment-reachable
+            type: k8sProbe
+            k8sProbe/inputs:
+              group: ""
+              version: v1
+              resource: pods
+              namespace: default
+              labelSelector: "app=paymentservice"
+              fieldSelector: "status.phase=Running"
+              operation: present
+            mode: Continuous
+            runProperties:
+              probeTimeout: 5
+              interval: 15
+              retry: 3

@@ -1,0 +1,45 @@
+---
+# Memory pressure on recommendationservice — simulates memory leak gray failure
+# Target: Online Boutique recommendationservice (app=recommendationservice)
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: memory-stress-engine
+  namespace: litmus
+spec:
+  appinfo:
+    appns: default
+    applabel: "app=recommendationservice"
+    appkind: deployment
+  chaosServiceAccount: litmus-admin
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+    - name: pod-memory-hog
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "120"
+            - name: MEMORY_CONSUMPTION
+              value: "500"
+            - name: NUMBER_OF_WORKERS
+              value: "1"
+            - name: RAMP_TIME
+              value: "10"
+        probe:
+          - name: recommendation-running
+            type: k8sProbe
+            k8sProbe/inputs:
+              group: ""
+              version: v1
+              resource: pods
+              namespace: default
+              labelSelector: "app=recommendationservice"
+              fieldSelector: "status.phase=Running"
+              operation: present
+            mode: Continuous
+            runProperties:
+              probeTimeout: 5
+              interval: 15
+              retry: 3

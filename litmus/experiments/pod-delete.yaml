@@ -1,0 +1,29 @@
+---
+# Pod delete — hard failure baseline for comparison against gray failure detection
+# Use this to validate that the framework catches BOTH hard and gray failures
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: pod-delete-engine
+  namespace: litmus
+spec:
+  appinfo:
+    appns: default
+    applabel: "app=currencyservice"
+    appkind: deployment
+  chaosServiceAccount: litmus-admin
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+    - name: pod-delete
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "60"
+            - name: CHAOS_INTERVAL
+              value: "15"
+            - name: FORCE
+              value: "false"
+            - name: RAMP_TIME
+              value: "5"

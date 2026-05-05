@@ -1,0 +1,47 @@
+---
+# HTTP latency on cartservice — most realistic gray failure for gRPC services
+# Target: Online Boutique cartservice (app=cartservice)
+apiVersion: litmuschaos.io/v1alpha1
+kind: ChaosEngine
+metadata:
+  name: http-latency-engine
+  namespace: litmus
+spec:
+  appinfo:
+    appns: default
+    applabel: "app=cartservice"
+    appkind: deployment
+  chaosServiceAccount: litmus-admin
+  monitoring: true
+  jobCleanUpPolicy: retain
+  experiments:
+    - name: pod-http-latency
+      spec:
+        components:
+          env:
+            - name: TOTAL_CHAOS_DURATION
+              value: "120"
+            - name: TARGET_SERVICE_PORT
+              value: "7070"      # cartservice gRPC port
+            - name: PROXY_PORT
+              value: "20000"
+            - name: LATENCY
+              value: "3000"      # 3s delay
+            - name: RAMP_TIME
+              value: "10"
+        probe:
+          - name: cart-running
+            type: k8sProbe
+            k8sProbe/inputs:
+              group: ""
+              version: v1
+              resource: pods
+              namespace: default
+              labelSelector: "app=cartservice"
+              fieldSelector: "status.phase=Running"
+              operation: present
+            mode: Continuous
+            runProperties:
+              probeTimeout: 5
+              interval: 15
+              retry: 3
